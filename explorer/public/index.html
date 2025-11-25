@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 Arc Minimal Rollup Explorer</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f7f9; 
+            color: #333;
+        }
+        .container { 
+            max-width: 1200px; 
+            margin: auto; 
+            background: white; 
+            padding: 30px; 
+            border-radius: 10px; 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+        }
+        h1 { 
+            color: #1e88e5; 
+            border-bottom: 2px solid #eee; 
+            padding-bottom: 10px; 
+            margin-bottom: 20px;
+        }
+        .batch-list { 
+            list-style: none; 
+            padding: 0; 
+        }
+        .batch-item { 
+            background: #e3f2fd; 
+            border: 1px solid #bbdefb; 
+            padding: 15px; 
+            margin-bottom: 12px; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            transition: background 0.3s, box-shadow 0.3s; 
+        }
+        .batch-item:hover { 
+            background: #bbdefb; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .batch-header strong {
+            font-size: 1.1em;
+            color: #0d47a1;
+        }
+        .batch-header span {
+            float: right;
+            font-size: 0.9em;
+            color: #666;
+        }
+        .batch-details { 
+            margin-top: 15px; 
+            padding: 15px; 
+            border-top: 1px dashed #ccc; 
+            display: none; 
+            background: #f7f9fc;
+            border-radius: 4px;
+        }
+        .tx-table th, .tx-table td { 
+            border: 1px solid #e0e0e0; 
+            padding: 10px; 
+            text-align: left; 
+            font-size: 0.85em; 
+            word-break: break-all;
+        }
+        .tx-table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 15px; 
+        }
+        #loading {
+            padding: 10px;
+            background: #fff3e0;
+            border: 1px solid #ffcc80;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Arc Minimal Rollup Explorer</h1>
+        <p>This interface displays the batches synchronized by the Indexer from Arc L1 and stored in JSON.</p>
+        
+        <div id="loading">Loading Batch data from API Backend...</div>
+        
+        <ul id="batches-container" class="batch-list">
+            </ul>
+    </div>
+
+    <script>
+        const API_BASE_URL = window.location.origin;
+
+
+        async function fetchBatches() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/batches`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const batches = await response.json();
+                document.getElementById('loading').style.display = 'none';
+                renderBatches(batches);
+            } catch (error) {
+                document.getElementById('loading').textContent = '❌ Error loading data from API: ' + error.message;
+                console.error('Error fetching batches:', error);
+            }
+        }
+
+
+
+        async function toggleDetails(batchId, element) {
+            const detailsDiv = element.querySelector('.batch-details');
+            
+
+            if (detailsDiv.style.display === 'block') {
+                detailsDiv.style.display = 'none';
+                return;
+            }
+
+            detailsDiv.innerHTML = 'Loading details...';
+            detailsDiv.style.display = 'block';
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/batch/${batchId}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+
+                let html = `
+                    <p><strong>Posted Root:</strong> ${data.batch.postedRoot}</p>
+                    <p><strong>L1 Tx Hash:</strong> ${data.batch.txHash}</p>
+                    <p><strong>L1 Block:</strong> ${data.batch.l1BlockNumber} | Poster: ${data.batch.poster}</p>
+                    <h3>L2 Transactions (${data.transactions.length} Tx)</h3>
+                `;
+
+                if (data.transactions.length > 0) {
+
+                    const DISPLAY_LIMIT = 10;
+                    const displayTxs = data.transactions.slice(0, DISPLAY_LIMIT);
+                    
+                    html += `<table class="tx-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Sender</th>
+                                <th>Receiver</th>
+                                <th>Amount (Wei String)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                    `;
+                    displayTxs.forEach((tx, index) => {
+                        html += `
+                            <tr>
+                                <td>${index + 1}</td>
+                                <td>${tx.sender.substring(0, 10)}...${tx.sender.slice(-4)}</td>
+                                <td>${tx.receiver.substring(0, 10)}...${tx.receiver.slice(-4)}</td>
+                                <td>${tx.amount}</td>
+                            </tr>
+                        `;
+                    });
+                    html += `
+                        </tbody>
+                    </table>`;
+                    if (data.transactions.length > DISPLAY_LIMIT) {
+                        html += `<p style="font-style: italic;">... and ${data.transactions.length - DISPLAY_LIMIT} more transactions.</p>`;
+                    }
+                } else {
+                    html += '<p>No L2 transactions found in this batch.</p>';
+                }
+                detailsDiv.innerHTML = html;
+
+            } catch (error) {
+                detailsDiv.innerHTML = `<p style="color: red;">❌ Error loading details: ${error.message}</p>`;
+                console.error('Error fetching batch details:', error);
+            }
+        }
+
+        function renderBatches(batches) {
+            const container = document.getElementById('batches-container');
+            if (batches.length === 0) {
+                container.innerHTML = '<li>No Batches have been indexed. Please run the Sequencer and Indexer.</li>';
+                return;
+            }
+
+            batches.forEach(batch => {
+                const li = document.createElement('li');
+                li.className = 'batch-item';
+                li.innerHTML = `
+                    <div class="batch-header">
+                        <strong>Batch ID: ${batch.batchId}</strong> | Root: ${batch.postedRoot.substring(0, 10)}...
+                        <span>${new Date(batch.timestamp).toLocaleString()} | L2 Txs: ${batch.dataLength / 56}</span>
+                    </div>
+                    <div class="batch-details"></div>
+                `;
+
+                li.onclick = () => toggleDetails(batch.batchId, li);
+                container.appendChild(li);
+            });
+        }
+
+
+        fetchBatches();
+    </script>
+</body>
+</html>
